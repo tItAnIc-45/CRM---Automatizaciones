@@ -9,10 +9,16 @@ info:
     - Se pueden **registrar, consultar, actualizar, desactivar y reactivar**.
     - **No se borran**: desactivar solo cambia el estado, así se conserva su historial
       de oportunidades y licencias.
-    - Sigue el estilo de ASP.NET Core 8 que ya usa el CRM: JSON en camelCase, errores en
-      formato `ProblemDetails` (RFC 7807) y sesión con la cookie de ASP.NET Identity.
+    - Pensada para el stack de `stack_crm.md`: TypeScript sobre Node.js (Fastify o Express),
+      PostgreSQL con SQL parametrizado (`pg`). JSON en camelCase y errores `application/problem+json`
+      (RFC 7807), un estándar web que cualquiera de los dos frameworks puede devolver.
+    - Los esquemas de este contrato son JSON Schema: se pueden reutilizar como la única
+      validación del backend (sección 2 del stack), sin duplicar validadores.
+    - Registrar, actualizar, desactivar y reactivar quedan en el registro de auditoría
+      (sección 6 del stack).
 
-    Es una propuesta sujeta a revisión: aún no está implementada en el código del CRM.
+    Es una propuesta sujeta a revisión: aún no está implementada. Corresponde al módulo
+    `backend/src/modules/customers` de la arquitectura propuesta.
     Todos los ejemplos usan datos ficticios.
   contact:
     name: Wimmer Román (célula Automatizaciones)
@@ -20,15 +26,15 @@ info:
     name: Uso interno del proyecto CRM 7 Canales
 
 servers:
-  - url: https://localhost:7001
-    description: Entorno local de desarrollo
+  - url: http://localhost:3000
+    description: Entorno local (Docker Compose)
 
 tags:
   - name: Clientes
     description: Registro y consulta de clientes del CRM
 
 security:
-  - cookieIdentity: []
+  - sesionCrm: []
 
 paths:
   /api/clientes:
@@ -66,7 +72,7 @@ paths:
               schema: { $ref: '#/components/schemas/ListaClientes' }
               example:
                 datos:
-                  - id: 15
+                  - id: 3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01
                     tipoDocumento: RUC
                     numeroDocumento: '20601234567'
                     nombre: Inversiones Andina S.A.C.
@@ -124,7 +130,7 @@ paths:
             Location:
               description: Dirección del cliente creado
               schema: { type: string }
-              example: /api/clientes/15
+              example: /api/clientes/3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Cliente' }
@@ -141,7 +147,7 @@ paths:
                 title: Ya existe un cliente con ese documento
                 status: 409
                 detail: El RUC 20601234567 ya está registrado.
-                clienteId: 15
+                clienteId: 3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01
 
   /api/clientes/{id}:
     parameters:
@@ -245,7 +251,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Cliente' }
               example:
-                id: 15
+                id: 3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01
                 tipoDocumento: RUC
                 numeroDocumento: '20601234567'
                 nombre: Inversiones Andina S.A.C.
@@ -301,20 +307,23 @@ paths:
 
 components:
   securitySchemes:
-    cookieIdentity:
+    sesionCrm:
       type: apiKey
       in: cookie
-      name: .AspNetCore.Identity.Application
-      description: Cookie de sesión que crea ASP.NET Identity al iniciar sesión en el CRM.
+      name: crm_sesion
+      description: |
+        Sesión del personal interno del CRM. El mecanismo exacto (cookie de sesión o token)
+        queda por definir; aquí se muestra como cookie. Nunca es una credencial de los
+        productos licenciados.
 
   parameters:
     ClienteId:
       name: id
       in: path
       required: true
-      description: Identificador del cliente
-      schema: { type: integer, minimum: 1 }
-      example: 15
+      description: Identificador del cliente (UUID)
+      schema: { type: string, format: uuid }
+      example: 3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01
 
   headers:
     ETag:
@@ -392,7 +401,7 @@ components:
       required:
         [id, tipoDocumento, numeroDocumento, nombre, estado, fechaRegistro, fechaActualizacion]
       properties:
-        id: { type: integer, example: 15 }
+        id: { type: string, format: uuid, example: 3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01 }
         tipoDocumento: { $ref: '#/components/schemas/TipoDocumento' }
         numeroDocumento: { type: string, example: '20601234567' }
         nombre: { type: string, example: Inversiones Andina S.A.C. }
@@ -419,7 +428,7 @@ components:
 
     Problema:
       type: object
-      description: Error en formato ProblemDetails (RFC 7807), el que ASP.NET Core usa por defecto.
+      description: Error en formato problem+json (RFC 7807), estándar web para APIs HTTP.
       required: [title, status]
       properties:
         type: { type: string }
@@ -443,7 +452,7 @@ components:
 
   responses:
     ErrorValidacion:
-      description: Datos inválidos (ValidationProblemDetails de ASP.NET Core)
+      description: Datos inválidos, con la lista de errores por campo
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ProblemaValidacion' }
@@ -478,4 +487,4 @@ components:
           example:
             title: Cliente no encontrado
             status: 404
-            detail: No existe un cliente con id 99.
+            detail: No existe un cliente con ese id.
