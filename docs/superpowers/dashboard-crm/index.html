@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CRM7Canales — Automatizaciones</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="layout">
+    <div class="backdrop" id="backdrop" aria-hidden="true"></div>
+
+    <!-- Menú lateral -->
+    <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">C7</div>
+        <div>
+          <div class="brand-title">CRM7Canales</div>
+          <div class="brand-sub">Automatizaciones</div>
+        </div>
+      </div>
+
+      <div class="nav-label">Menú principal</div>
+      <nav class="nav" id="navMenu">
+        <button type="button" class="nav-item active" data-module="Dashboard">Dashboard</button>
+        <button type="button" class="nav-item" data-module="Clientes">Clientes</button>
+        <button type="button" class="nav-item" data-module="Oportunidades">Oportunidades</button>
+        <button type="button" class="nav-item" data-module="Productos">Productos</button>
+        <button type="button" class="nav-item" data-module="Licencias">Licencias</button>
+        <button type="button" class="nav-item" data-module="Reportes">Reportes</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="version">v1.0.4-dev · principal</div>
+        <button type="button" class="ghost-btn" id="btnConfig">Configuración</button>
+      </div>
+    </aside>
+
+    <!-- Contenido principal -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" id="btnToggleMenu" aria-label="Abrir menú">☰</button>
+          <input
+            type="search"
+            id="searchInput"
+            class="search-input"
+            placeholder="Buscar clientes, licencias, automatizaciones..."
+            autocomplete="off"
+          />
+        </div>
+        <div class="topbar-right">
+          <span class="env-pill">Entorno: Desarrollo</span>
+          <div class="user-box">
+            <strong>Marlon Pulido</strong>
+            <small>Administrador / Dev</small>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <div class="page-header">
+          <div>
+            <h1 id="pageTitle">Panel Administrativo — Automatizaciones</h1>
+            <p class="subtitle">Bienvenido, Marlon Pulido. Resumen de operaciones y estado de licencias.</p>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn-primary" id="btnOpenModal">+ Nuevo Registro</button>
+            <button type="button" class="btn-secondary" id="btnExport">Exportar CSV</button>
+          </div>
+        </div>
+
+        <!-- Tarjetas KPI -->
+        <section class="kpi-grid" aria-label="Indicadores principales">
+          <article class="card kpi">
+            <span class="kpi-label">Clientes Registrados</span>
+            <strong class="kpi-value" id="kpiClientes">1,428</strong>
+            <span class="badge positive">+12.4% este mes</span>
+          </article>
+
+          <article class="card kpi">
+            <span class="kpi-label">Licencias Activas</span>
+            <strong class="kpi-value" id="kpiLicencias">892</strong>
+            <span class="badge info">94.2% del total (892/947)</span>
+          </article>
+
+          <article class="card kpi">
+            <span class="kpi-label">Próximas Renovaciones</span>
+            <strong class="kpi-value" id="kpiRenovaciones">34</strong>
+            <span class="badge warning">Próximos 30 días</span>
+          </article>
+        </section>
+
+        <!-- Tabla principal -->
+        <section class="card table-card" aria-label="Registros del CRM">
+          <div class="table-header">
+            <h2 id="tableTitle">Últimas Oportunidades y Renovaciones</h2>
+            <div class="table-controls">
+              <select id="statusFilter" class="select-input" aria-label="Filtrar por estado">
+                <option value="ALL">Todos los estados</option>
+                <option value="En negociación">En negociación</option>
+                <option value="Activa">Activa</option>
+                <option value="Ganada">Ganada</option>
+                <option value="Pendiente">Pendiente</option>
+              </select>
+              <input
+                type="search"
+                id="tableFilter"
+                class="filter-input"
+                placeholder="Filtrar por cliente, producto o tipo..."
+                autocomplete="off"
+              />
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>Cliente</th>
+                  <th>Producto</th>
+                  <th>Tipo</th>
+                  <th>Estado</th>
+                  <th>Vencimiento</th>
+                  <th>Monto</th>
+                </tr>
+              </thead>
+              <tbody id="recordsBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal para agregar registro simulado -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-header">
+        <h2 id="modalTitle">Nuevo registro CRM</h2>
+        <button type="button" class="icon-btn" id="btnCloseModal" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="recordForm" class="modal-form">
+        <label>
+          Cliente
+          <input type="text" id="inputCliente" required placeholder="Ej. Corporación Andes S.A." />
+        </label>
+        <label>
+          Producto
+          <input type="text" id="inputProducto" required placeholder="Ej. Licencia Cloud 50" />
+        </label>
+        <div class="form-row">
+          <label>
+            Tipo
+            <select id="inputTipo">
+              <option value="Oportunidad">Oportunidad</option>
+              <option value="Renovación">Renovación</option>
+              <option value="Cliente">Cliente</option>
+              <option value="Reporte">Reporte</option>
+            </select>
+          </label>
+          <label>
+            Estado
+            <select id="inputEstado">
+              <option value="En negociación">En negociación</option>
+              <option value="Activa">Activa</option>
+              <option value="Ganada">Ganada</option>
+              <option value="Pendiente">Pendiente</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-row">
+          <label>
+            Vencimiento
+            <input type="date" id="inputVencimiento" required />
+          </label>
+          <label>
+            Monto (USD)
+            <input type="number" id="inputMonto" min="0" step="100" required placeholder="2500" />
+          </label>
+        </div>
+        <label>
+          Módulo
+          <select id="inputModulo">
+            <option value="Clientes">Clientes</option>
+            <option value="Oportunidades">Oportunidades</option>
+            <option value="Productos">Productos</option>
+            <option value="Licencias">Licencias</option>
+            <option value="Reportes">Reportes</option>
+          </select>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary" id="btnCancelModal">Cancelar</button>
+          <button type="submit" class="btn-primary">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
