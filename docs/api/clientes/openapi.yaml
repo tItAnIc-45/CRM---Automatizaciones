@@ -244,6 +244,20 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Cliente' }
+              example:
+                id: 15
+                tipoDocumento: RUC
+                numeroDocumento: '20601234567'
+                nombre: Inversiones Andina S.A.C.
+                nombreComercial: Andina Store
+                email: compras@andinastore.example
+                telefono: '+51987654321'
+                direccion: Av. Primavera 123, Santiago de Surco
+                contactoPrincipal: Lucía Ramos
+                estado: inactivo
+                motivoDesactivacion: Cerró su negocio
+                fechaRegistro: '2026-12-20T15:30:00Z'
+                fechaActualizacion: '2026-12-22T09:40:00Z'
         '400': { $ref: '#/components/responses/ErrorValidacion' }
         '401': { $ref: '#/components/responses/NoAutenticado' }
         '403': { $ref: '#/components/responses/SinPermiso' }
@@ -316,6 +330,7 @@ components:
         - `RUC`: 11 dígitos, empieza con 10, 15, 17 o 20.
         - `CE`: carné de extranjería, de 9 a 12 letras o números.
       enum: [DNI, RUC, CE]
+      example: RUC
 
     EstadoCliente:
       type: string
