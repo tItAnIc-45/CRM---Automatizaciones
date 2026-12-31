@@ -74,7 +74,7 @@ paths:
                 datos:
                   - id: 3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01
                     tipoDocumento: RUC
-                    numeroDocumento: '20601234567'
+                    numeroDocumento: '20601234565'
                     nombre: Inversiones Andina S.A.C.
                     nombreComercial: Andina Store
                     email: compras@andinastore.example
@@ -108,7 +108,7 @@ paths:
                 summary: Empresa con RUC
                 value:
                   tipoDocumento: RUC
-                  numeroDocumento: '20601234567'
+                  numeroDocumento: '20601234565'
                   nombre: Inversiones Andina S.A.C.
                   nombreComercial: Andina Store
                   email: compras@andinastore.example
@@ -146,7 +146,7 @@ paths:
                 type: https://crm7canales.example/errores/documento-duplicado
                 title: Ya existe un cliente con ese documento
                 status: 409
-                detail: El RUC 20601234567 ya está registrado.
+                detail: El RUC 20601234565 ya está registrado.
                 clienteId: 3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01
 
   /api/clientes/{id}:
@@ -253,7 +253,7 @@ paths:
               example:
                 id: 3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01
                 tipoDocumento: RUC
-                numeroDocumento: '20601234567'
+                numeroDocumento: '20601234565'
                 nombre: Inversiones Andina S.A.C.
                 nombreComercial: Andina Store
                 email: compras@andinastore.example
@@ -335,9 +335,11 @@ components:
     TipoDocumento:
       type: string
       description: |
-        - `DNI`: 8 dígitos.
-        - `RUC`: 11 dígitos, empieza con 10, 15, 17 o 20.
-        - `CE`: carné de extranjería, de 9 a 12 letras o números.
+        Cada tipo tiene su propia regla para `numeroDocumento` (ver `ClienteNuevo`):
+        - `DNI`: exactamente 8 dígitos.
+        - `RUC`: exactamente 11 dígitos; empieza con 10 (persona natural), 15, 17 o 20
+          (empresa) y su último dígito es el verificador (módulo 11).
+        - `CE`: carné de extranjería, de 9 a 12 letras mayúsculas o dígitos.
       enum: [DNI, RUC, CE]
       example: RUC
 
@@ -349,14 +351,17 @@ components:
       type: object
       additionalProperties: false
       required: [tipoDocumento, numeroDocumento, nombre]
+      description: |
+        `numeroDocumento` se valida según `tipoDocumento`: el `oneOf` exige que se cumpla
+        exactamente una de las tres reglas (DNI, RUC o CE). El backend además comprueba el
+        dígito verificador del RUC, que no se puede expresar como patrón.
       properties:
         tipoDocumento: { $ref: '#/components/schemas/TipoDocumento' }
         numeroDocumento:
           type: string
-          description: Solo dígitos para DNI y RUC; se valida según `tipoDocumento`.
+          description: Sin espacios ni guiones. La regla exacta depende de `tipoDocumento`.
           minLength: 8
           maxLength: 12
-          pattern: '^[A-Za-z0-9]{8,12}$'
         nombre:
           type: string
           description: Razón social (empresa) o nombre completo (persona).
@@ -375,6 +380,45 @@ components:
           maxLength: 100
           nullable: true
           description: Persona con quien se habla en la empresa.
+      oneOf:
+        - $ref: '#/components/schemas/DocumentoDNI'
+        - $ref: '#/components/schemas/DocumentoRUC'
+        - $ref: '#/components/schemas/DocumentoCE'
+      discriminator:
+        propertyName: tipoDocumento
+        mapping:
+          DNI: '#/components/schemas/DocumentoDNI'
+          RUC: '#/components/schemas/DocumentoRUC'
+          CE: '#/components/schemas/DocumentoCE'
+
+    DocumentoDNI:
+      title: DNI
+      description: DNI peruano, exactamente 8 dígitos.
+      type: object
+      required: [tipoDocumento, numeroDocumento]
+      properties:
+        tipoDocumento: { type: string, enum: [DNI] }
+        numeroDocumento: { type: string, pattern: '^[0-9]{8}$', example: '45678912' }
+
+    DocumentoRUC:
+      title: RUC
+      description: |
+        RUC, exactamente 11 dígitos que empiezan con 10, 15, 17 o 20.
+        El último dígito es el verificador (módulo 11) y lo comprueba el backend.
+      type: object
+      required: [tipoDocumento, numeroDocumento]
+      properties:
+        tipoDocumento: { type: string, enum: [RUC] }
+        numeroDocumento: { type: string, pattern: '^(10|15|17|20)[0-9]{9}$', example: '20601234565' }
+
+    DocumentoCE:
+      title: CE
+      description: Carné de extranjería, de 9 a 12 letras mayúsculas o dígitos.
+      type: object
+      required: [tipoDocumento, numeroDocumento]
+      properties:
+        tipoDocumento: { type: string, enum: [CE] }
+        numeroDocumento: { type: string, pattern: '^[A-Z0-9]{9,12}$', example: '001234567' }
 
     ClienteCambios:
       type: object
@@ -403,7 +447,7 @@ components:
       properties:
         id: { type: string, format: uuid, example: 3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01 }
         tipoDocumento: { $ref: '#/components/schemas/TipoDocumento' }
-        numeroDocumento: { type: string, example: '20601234567' }
+        numeroDocumento: { type: string, example: '20601234565' }
         nombre: { type: string, example: Inversiones Andina S.A.C. }
         nombreComercial: { type: string, nullable: true, example: Andina Store }
         email: { type: string, format: email, nullable: true, example: compras@andinastore.example }

@@ -30,16 +30,32 @@ Corresponde al módulo `backend/src/modules/customers` de la arquitectura de `st
    mismo cliente entre el CRM y los productos licenciados sin exponer un contador.
 4. **Documento único.** `tipoDocumento` + `numeroDocumento` no se repiten (409 si ya existe) y
    no se editan con `PATCH`.
-   - DNI: 8 dígitos · RUC: 11 dígitos que empiezan con 10, 15, 17 o 20 · CE: 9 a 12 caracteres.
-5. **`PATCH` solo con lo que cambia** (al menos un campo) y campos explícitos en las respuestas.
-6. **Cambios a la vez:** `GET` devuelve un `ETag` (por ejemplo, una columna `version`); si se
+5. **Validación por tipo de documento** (`oneOf` en `ClienteNuevo`: debe cumplirse exactamente una regla):
+
+   | Tipo | Regla | Patrón |
+   |---|---|---|
+   | DNI | Exactamente 8 dígitos | `^[0-9]{8}$` |
+   | RUC | 11 dígitos; empieza con 10 (persona), 15, 17 o 20 (empresa) | `^(10\|15\|17\|20)[0-9]{9}$` |
+   | CE | 9 a 12 letras mayúsculas o dígitos | `^[A-Z0-9]{9,12}$` |
+
+   El **dígito verificador del RUC** (módulo 11) no se puede expresar como patrón: lo comprueba
+   el backend en el servicio de clientes. Los ejemplos usan RUC válidos (`20601234565`).
+   Probado con Ajv (el validador de Fastify): 13 casos, incluidos DNI de 11 dígitos, RUC que
+   empieza con 30 y CE en minúsculas, todos rechazados como corresponde; los ejemplos del
+   contrato son válidos y un campo desconocido se rechaza.
+
+   Nota: `redocly lint` marca avisos *must NOT have unevaluated properties* en los ejemplos de
+   `POST /api/clientes`. Es una limitación de su verificador de ejemplos al combinar
+   `additionalProperties: false` con `oneOf`; Ajv valida esos mismos ejemplos sin errores.
+6. **`PATCH` solo con lo que cambia** (al menos un campo) y campos explícitos en las respuestas.
+7. **Cambios a la vez:** `GET` devuelve un `ETag` (por ejemplo, una columna `version`); si se
    envía en `If-Match` y otra persona cambió el cliente, responde 412 en vez de pisar sus cambios.
-7. **Errores** en `application/problem+json` (RFC 7807), con errores por campo en los 400.
-8. **Sesión del personal interno** (401 sin sesión, 403 sin permiso por rol/acción). El mecanismo
+8. **Errores** en `application/problem+json` (RFC 7807), con errores por campo en los 400.
+9. **Sesión del personal interno** (401 sin sesión, 403 sin permiso por rol/acción). El mecanismo
    exacto (cookie o token) queda por definir; nunca es una credencial de los productos.
-9. **Auditoría:** registrar, actualizar, desactivar y reactivar se guardan en el registro de
+10. **Auditoría:** registrar, actualizar, desactivar y reactivar se guardan en el registro de
    auditoría (sección 6 del stack).
-10. **Lista paginada:** `{ datos, pagina, tamanoPagina, total }`, de 20 en 20 (máximo 100).
+11. **Lista paginada:** `{ datos, pagina, tamanoPagina, total }`, de 20 en 20 (máximo 100).
 
 ## Preguntas abiertas
 
