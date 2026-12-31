@@ -1,0 +1,534 @@
+openapi: 3.0.3
+info:
+  title: CRM 7 Canales · API de clientes
+  version: 0.1.0
+  description: |
+    Propuesta de API REST para la gestión de clientes del CRM (primera etapa).
+
+    - **Clientes**: personas o empresas que compran productos y licencias.
+    - Se pueden **registrar, consultar, actualizar, desactivar y reactivar**.
+    - **No se borran**: desactivar solo cambia el estado, así se conserva su historial
+      de oportunidades y licencias.
+    - Pensada para el stack de `stack_crm.md`: TypeScript sobre Node.js (Fastify o Express),
+      PostgreSQL con SQL parametrizado (`pg`). JSON en camelCase y errores `application/problem+json`
+      (RFC 7807), un estándar web que cualquiera de los dos frameworks puede devolver.
+    - Los esquemas de este contrato son JSON Schema: se pueden reutilizar como la única
+      validación del backend (sección 2 del stack), sin duplicar validadores.
+    - Registrar, actualizar, desactivar y reactivar quedan en el registro de auditoría
+      (sección 6 del stack).
+
+    Es una propuesta sujeta a revisión: aún no está implementada. Corresponde al módulo
+    `backend/src/modules/customers` de la arquitectura propuesta.
+    Todos los ejemplos usan datos ficticios.
+  contact:
+    name: Wimmer Román (célula Automatizaciones)
+  license:
+    name: Uso interno del proyecto CRM 7 Canales
+
+servers:
+  - url: http://localhost:3000
+    description: Entorno local (Docker Compose)
+
+tags:
+  - name: Clientes
+    description: Registro y consulta de clientes del CRM
+
+security:
+  - sesionCrm: []
+
+paths:
+  /api/clientes:
+    get:
+      tags: [Clientes]
+      operationId: listarClientes
+      summary: Listar y buscar clientes
+      description: |
+        Devuelve los clientes paginados, del más reciente al más antiguo.
+        La búsqueda compara por parte del nombre, del número de documento o del correo.
+      parameters:
+        - name: busqueda
+          in: query
+          description: Texto a buscar (nombre, documento o correo). Mínimo 2 caracteres.
+          schema: { type: string, minLength: 2, maxLength: 100 }
+          example: Andina
+        - name: estado
+          in: query
+          description: Filtra por estado. Si se omite, devuelve los activos.
+          schema:
+            type: string
+            enum: [activo, inactivo, todos]
+            default: activo
+        - name: pagina
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: tamanoPagina
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Lista de clientes
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListaClientes' }
+              example:
+                datos:
+                  - id: 3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01
+                    tipoDocumento: RUC
+                    numeroDocumento: '20601234565'
+                    nombre: Inversiones Andina S.A.C.
+                    nombreComercial: Andina Store
+                    email: compras@andinastore.example
+                    telefono: '+51987654321'
+                    direccion: Av. Primavera 123, Santiago de Surco
+                    contactoPrincipal: Lucía Ramos
+                    estado: activo
+                    motivoDesactivacion: null
+                    fechaRegistro: '2026-12-20T15:30:00Z'
+                    fechaActualizacion: '2026-12-21T10:05:00Z'
+                pagina: 1
+                tamanoPagina: 20
+                total: 1
+        '400': { $ref: '#/components/responses/ErrorValidacion' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+
+    post:
+      tags: [Clientes]
+      operationId: registrarCliente
+      summary: Registrar un cliente
+      description: |
+        Crea un cliente en estado `activo`.
+        El par `tipoDocumento` + `numeroDocumento` no se puede repetir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClienteNuevo' }
+            examples:
+              empresa:
+                summary: Empresa con RUC
+                value:
+                  tipoDocumento: RUC
+                  numeroDocumento: '20601234565'
+                  nombre: Inversiones Andina S.A.C.
+                  nombreComercial: Andina Store
+                  email: compras@andinastore.example
+                  telefono: '+51987654321'
+                  direccion: Av. Primavera 123, Santiago de Surco
+                  contactoPrincipal: Lucía Ramos
+              persona:
+                summary: Persona con DNI
+                value:
+                  tipoDocumento: DNI
+                  numeroDocumento: '45678912'
+                  nombre: Carlos Mendoza Ruiz
+                  email: carlos.mendoza@correo.example
+                  telefono: '+51912345678'
+      responses:
+        '201':
+          description: Cliente creado
+          headers:
+            Location:
+              description: Dirección del cliente creado
+              schema: { type: string }
+              example: /api/clientes/3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cliente' }
+        '400': { $ref: '#/components/responses/ErrorValidacion' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '409':
+          description: Ya existe un cliente con ese documento
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+              example:
+                type: https://crm7canales.example/errores/documento-duplicado
+                title: Ya existe un cliente con ese documento
+                status: 409
+                detail: El RUC 20601234565 ya está registrado.
+                clienteId: 3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01
+
+  /api/clientes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ClienteId'
+    get:
+      tags: [Clientes]
+      operationId: consultarCliente
+      summary: Consultar un cliente
+      responses:
+        '200':
+          description: Datos del cliente
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cliente' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+    patch:
+      tags: [Clientes]
+      operationId: actualizarCliente
+      summary: Actualizar datos de un cliente
+      description: |
+        Cambia solo los campos que se envían. El documento (`tipoDocumento` y
+        `numeroDocumento`) no se edita aquí para no romper el historial.
+
+        Para evitar pisar cambios de otra persona, se puede enviar la cabecera
+        `If-Match` con el `ETag` recibido al consultar: si el cliente cambió mientras
+        tanto, responde 412.
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          description: ETag de la última consulta del cliente
+          schema: { type: string }
+          example: '"3"'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClienteCambios' }
+            example:
+              email: logistica@andinastore.example
+              telefono: '+51955111222'
+      responses:
+        '200':
+          description: Cliente actualizado
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cliente' }
+        '400': { $ref: '#/components/responses/ErrorValidacion' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: El cliente está inactivo; hay que reactivarlo antes de editarlo
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+              example:
+                type: https://crm7canales.example/errores/cliente-inactivo
+                title: El cliente está inactivo
+                status: 409
+                detail: Reactiva el cliente antes de editar sus datos.
+        '412':
+          description: Otra persona cambió el cliente después de tu consulta
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+              example:
+                type: https://crm7canales.example/errores/version-desactualizada
+                title: El cliente cambió
+                status: 412
+                detail: Vuelve a consultar el cliente y repite el cambio.
+
+  /api/clientes/{id}/desactivar:
+    parameters:
+      - $ref: '#/components/parameters/ClienteId'
+    post:
+      tags: [Clientes]
+      operationId: desactivarCliente
+      summary: Desactivar un cliente
+      description: |
+        Cambia el estado a `inactivo` y guarda el motivo. No borra nada.
+        Un cliente inactivo no aparece en la lista por defecto ni puede recibir
+        nuevas oportunidades o licencias.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Desactivacion' }
+            example:
+              motivo: Cerró su negocio
+      responses:
+        '200':
+          description: Cliente desactivado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cliente' }
+              example:
+                id: 3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01
+                tipoDocumento: RUC
+                numeroDocumento: '20601234565'
+                nombre: Inversiones Andina S.A.C.
+                nombreComercial: Andina Store
+                email: compras@andinastore.example
+                telefono: '+51987654321'
+                direccion: Av. Primavera 123, Santiago de Surco
+                contactoPrincipal: Lucía Ramos
+                estado: inactivo
+                motivoDesactivacion: Cerró su negocio
+                fechaRegistro: '2026-12-20T15:30:00Z'
+                fechaActualizacion: '2026-12-22T09:40:00Z'
+        '400': { $ref: '#/components/responses/ErrorValidacion' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: El cliente ya estaba inactivo
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+              example:
+                type: https://crm7canales.example/errores/ya-inactivo
+                title: El cliente ya está inactivo
+                status: 409
+
+  /api/clientes/{id}/reactivar:
+    parameters:
+      - $ref: '#/components/parameters/ClienteId'
+    post:
+      tags: [Clientes]
+      operationId: reactivarCliente
+      summary: Reactivar un cliente (opcional)
+      description: Vuelve a poner el cliente en `activo` y limpia el motivo de desactivación.
+      responses:
+        '200':
+          description: Cliente reactivado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Cliente' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409':
+          description: El cliente ya estaba activo
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+              example:
+                type: https://crm7canales.example/errores/ya-activo
+                title: El cliente ya está activo
+                status: 409
+
+components:
+  securitySchemes:
+    sesionCrm:
+      type: apiKey
+      in: cookie
+      name: crm_sesion
+      description: |
+        Sesión del personal interno del CRM. El mecanismo exacto (cookie de sesión o token)
+        queda por definir; aquí se muestra como cookie. Nunca es una credencial de los
+        productos licenciados.
+
+  parameters:
+    ClienteId:
+      name: id
+      in: path
+      required: true
+      description: Identificador del cliente (UUID)
+      schema: { type: string, format: uuid }
+      example: 3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01
+
+  headers:
+    ETag:
+      description: Versión actual del cliente; se usa en `If-Match` al actualizar
+      schema: { type: string }
+      example: '"3"'
+
+  schemas:
+    TipoDocumento:
+      type: string
+      description: |
+        Cada tipo tiene su propia regla para `numeroDocumento` (ver `ClienteNuevo`):
+        - `DNI`: exactamente 8 dígitos.
+        - `RUC`: exactamente 11 dígitos; empieza con 10 (persona natural), 15, 17 o 20
+          (empresa) y su último dígito es el verificador (módulo 11).
+        - `CE`: carné de extranjería, de 9 a 12 letras mayúsculas o dígitos.
+      enum: [DNI, RUC, CE]
+      example: RUC
+
+    EstadoCliente:
+      type: string
+      enum: [activo, inactivo]
+
+    ClienteNuevo:
+      type: object
+      additionalProperties: false
+      required: [tipoDocumento, numeroDocumento, nombre]
+      description: |
+        `numeroDocumento` se valida según `tipoDocumento`: el `oneOf` exige que se cumpla
+        exactamente una de las tres reglas (DNI, RUC o CE). El backend además comprueba el
+        dígito verificador del RUC, que no se puede expresar como patrón.
+      properties:
+        tipoDocumento: { $ref: '#/components/schemas/TipoDocumento' }
+        numeroDocumento:
+          type: string
+          description: Sin espacios ni guiones. La regla exacta depende de `tipoDocumento`.
+          minLength: 8
+          maxLength: 12
+        nombre:
+          type: string
+          description: Razón social (empresa) o nombre completo (persona).
+          minLength: 2
+          maxLength: 150
+        nombreComercial: { type: string, maxLength: 150, nullable: true }
+        email: { type: string, format: email, maxLength: 150, nullable: true }
+        telefono:
+          type: string
+          nullable: true
+          description: Formato internacional; en Perú, +51 y 9 dígitos.
+          pattern: '^\+?[0-9]{7,15}$'
+        direccion: { type: string, maxLength: 200, nullable: true }
+        contactoPrincipal:
+          type: string
+          maxLength: 100
+          nullable: true
+          description: Persona con quien se habla en la empresa.
+      oneOf:
+        - $ref: '#/components/schemas/DocumentoDNI'
+        - $ref: '#/components/schemas/DocumentoRUC'
+        - $ref: '#/components/schemas/DocumentoCE'
+      discriminator:
+        propertyName: tipoDocumento
+        mapping:
+          DNI: '#/components/schemas/DocumentoDNI'
+          RUC: '#/components/schemas/DocumentoRUC'
+          CE: '#/components/schemas/DocumentoCE'
+
+    DocumentoDNI:
+      title: DNI
+      description: DNI peruano, exactamente 8 dígitos.
+      type: object
+      required: [tipoDocumento, numeroDocumento]
+      properties:
+        tipoDocumento: { type: string, enum: [DNI] }
+        numeroDocumento: { type: string, pattern: '^[0-9]{8}$', example: '45678912' }
+
+    DocumentoRUC:
+      title: RUC
+      description: |
+        RUC, exactamente 11 dígitos que empiezan con 10, 15, 17 o 20.
+        El último dígito es el verificador (módulo 11) y lo comprueba el backend.
+      type: object
+      required: [tipoDocumento, numeroDocumento]
+      properties:
+        tipoDocumento: { type: string, enum: [RUC] }
+        numeroDocumento: { type: string, pattern: '^(10|15|17|20)[0-9]{9}$', example: '20601234565' }
+
+    DocumentoCE:
+      title: CE
+      description: Carné de extranjería, de 9 a 12 letras mayúsculas o dígitos.
+      type: object
+      required: [tipoDocumento, numeroDocumento]
+      properties:
+        tipoDocumento: { type: string, enum: [CE] }
+        numeroDocumento: { type: string, pattern: '^[A-Z0-9]{9,12}$', example: '001234567' }
+
+    ClienteCambios:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Solo los campos que se quieren cambiar.
+      properties:
+        nombre: { type: string, minLength: 2, maxLength: 150 }
+        nombreComercial: { type: string, maxLength: 150, nullable: true }
+        email: { type: string, format: email, maxLength: 150, nullable: true }
+        telefono: { type: string, nullable: true, pattern: '^\+?[0-9]{7,15}$' }
+        direccion: { type: string, maxLength: 200, nullable: true }
+        contactoPrincipal: { type: string, maxLength: 100, nullable: true }
+
+    Desactivacion:
+      type: object
+      additionalProperties: false
+      required: [motivo]
+      properties:
+        motivo: { type: string, minLength: 3, maxLength: 200 }
+
+    Cliente:
+      type: object
+      required:
+        [id, tipoDocumento, numeroDocumento, nombre, estado, fechaRegistro, fechaActualizacion]
+      properties:
+        id: { type: string, format: uuid, example: 3f1c2a9e-7b4d-4c1a-9e2f-5a6b7c8d9e01 }
+        tipoDocumento: { $ref: '#/components/schemas/TipoDocumento' }
+        numeroDocumento: { type: string, example: '20601234565' }
+        nombre: { type: string, example: Inversiones Andina S.A.C. }
+        nombreComercial: { type: string, nullable: true, example: Andina Store }
+        email: { type: string, format: email, nullable: true, example: compras@andinastore.example }
+        telefono: { type: string, nullable: true, example: '+51987654321' }
+        direccion: { type: string, nullable: true, example: 'Av. Primavera 123, Santiago de Surco' }
+        contactoPrincipal: { type: string, nullable: true, example: Lucía Ramos }
+        estado: { $ref: '#/components/schemas/EstadoCliente' }
+        motivoDesactivacion: { type: string, nullable: true, example: null }
+        fechaRegistro: { type: string, format: date-time, example: '2026-12-20T15:30:00Z' }
+        fechaActualizacion: { type: string, format: date-time, example: '2026-12-21T10:05:00Z' }
+
+    ListaClientes:
+      type: object
+      required: [datos, pagina, tamanoPagina, total]
+      properties:
+        datos:
+          type: array
+          items: { $ref: '#/components/schemas/Cliente' }
+        pagina: { type: integer, example: 1 }
+        tamanoPagina: { type: integer, example: 20 }
+        total: { type: integer, example: 1 }
+
+    Problema:
+      type: object
+      description: Error en formato problem+json (RFC 7807), estándar web para APIs HTTP.
+      required: [title, status]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        traceId: { type: string }
+      additionalProperties: true
+
+    ProblemaValidacion:
+      allOf:
+        - $ref: '#/components/schemas/Problema'
+        - type: object
+          properties:
+            errors:
+              type: object
+              description: Campo → lista de mensajes
+              additionalProperties:
+                type: array
+                items: { type: string }
+
+  responses:
+    ErrorValidacion:
+      description: Datos inválidos, con la lista de errores por campo
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemaValidacion' }
+          example:
+            type: https://tools.ietf.org/html/rfc9110#section-15.5.1
+            title: Uno o más campos no son válidos.
+            status: 400
+            errors:
+              numeroDocumento: ['El RUC debe tener 11 dígitos y empezar con 10, 15, 17 o 20.']
+              email: ['El correo no tiene un formato válido.']
+    NoAutenticado:
+      description: No hay sesión iniciada
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+          example:
+            title: Inicia sesión para continuar
+            status: 401
+    SinPermiso:
+      description: El usuario no tiene permiso para esta acción
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+          example:
+            title: No tienes permiso para gestionar clientes
+            status: 403
+    NoEncontrado:
+      description: No existe un cliente con ese id
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+          example:
+            title: Cliente no encontrado
+            status: 404
+            detail: No existe un cliente con ese id.
